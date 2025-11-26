@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#16a34a">
+    <meta name="description" content="Цифровой помощник для садоводов-огородников - ведите дневник участка, получайте персональные рекомендации">
+    <title>Дачник Про - Цифровой Сад</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogItCX0YDQvtGB0YLRg9C90LAg0L3QsNC70LjRh9C10YHQutC40Lkg0L/Qvi3Qv9C+0LvRjNC30YPQudGC0LUg0LrQu9C40LXQvdGC0LrQsCIsCiAgInNob3J0X25hbWUiOiAi0JfRgNC+0YHRgtGD0L3QsCIsCiAgImRlc2NyaXB0aW9uIjogItCh0L7QvtCx0YnQtdGB0YLQstGD0LnRgtC1INC/0YDQvtGB0YLQvtGP0YnQuNC5INGB0LXQvNC10LnRgdGC0LLQsCIsCiAgInN0YXJ0X3VybCI6ICIvaW5kZXguaHRtbCIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgImJhY2tncm91bmRfY29sb3IiOiAiI2Y3ZmVkMiIsCiAgInRoZW1lX2NvbG9yIjogIiMxNmEzNGEiLAogICJpY29ucyI6IFtdCn0=">
+    
+    <!-- Apple Touch Icon -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect fill='%2316a34a' width='192' height='192' rx='40'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='80' fill='white'%3E🌱%3C/text%3E%3C/svg%3E">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #f7fed2 0%, #e0f2c4 100%);
+        }
+        
+        .plant-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .plant-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+        
+        .weather-alert {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .garden-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+        }
+        
+        .garden-cell {
+            aspect-ratio: 1;
+            border: 1px solid #d1d5db;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .garden-cell:hover {
+            border-color: #16a34a;
+            transform: scale(1.05);
+        }
+        
+        .garden-cell.planted {
+            background: linear-gradient(45deg, #16a34a, #22c55e);
+        }
+        
+        .offline-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: none;
+        }
+        
+        .loading-spinner {
+            border: 3px solid #f3f4f6;
+            border-top: 3px solid #16a34a;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen">
+    <!-- Offline Indicator -->
+    <div id="offlineIndicator" class="offline-indicator bg-red-500 text-white px-4 py-2 rounded-lg shadow-lg">
+        ⚠️ Режим оффлайн
+    </div>
+
+    <!-- Header -->
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-green-500 to-emerald-600 rounded-xl flex items-center justify-center">
+                        <span class="text-white text-xl">🌱</span>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800">Дачник Про</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="weatherBtn" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors">
+                        🌤️ Погода
+                    </button>
+                    <button id="installBtn" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors hidden">
+                        📲 Установить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <!-- Weather Alert -->
+        <div id="weatherAlert" class="weather-alert bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 mb-6 rounded-lg hidden">
+            <div class="flex items-center">
+                <span class="text-2xl mr-3">❄️</span>
+                <div>
+                    <p class="font-semibold">Внимание! Завтра заморозки до -3°C</p>
+                    <p class="text-sm">Рекомендуется укрыть теплолюбивые растения: томаты, перцы, баклажаны</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500 text-sm">Всего растений</p>
+                        <p class="text-3xl font-bold text-green-600" id="totalPlants">12</p>
+                    </div>
+                    <span class="text-3xl">🌿</span>
+                </div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500 text-sm">Готово к сбору</p>
+                        <p class="text-3xl font-bold text-orange-600" id="readyToHarvest">3</p>
+                    </div>
+                    <span class="text-3xl">🥕</span>
+                </div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500 text-sm">Задач на сегодня</p>
+                        <p class="text-3xl font-bold text-blue-600" id="todayTasks">5</p>
+                    </div>
+                    <span class="text-3xl">📋</span>
+                </div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500 text-sm">Экономия</p>
+                        <p class="text-3xl font-bold text-purple-600" id="savings">₽2,340</p>
+                    </div>
+                    <span class="text-3xl">💰</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg mb-8">
+            <div class="border-b border-gray-200">
+                <nav class="flex space-x-8 px-6" id="mainTabs">
+                    <button class="tab-btn py-4 px-1 border-b-2 border-green-500 font-medium text-sm text-green-600" data-tab="garden">
+                        🗺️ Мой участок
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700" data-tab="calendar">
+                        📅 Календарь ухода
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700" data-tab="diagnosis">
+                        🔍 Диагностика
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700" data-tab="finance">
+                        💸 Финансы
+                    </button>
+                    <button class="tab-btn py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700" data-tab="encyclopedia">
+                        📚 Энциклопедия
+                    </button>
+                </nav>
+            </div>
+        </div>
+
+        <!-- Tab Content -->
+        <div id="tabContent">
+            <!-- Garden Map Tab -->
+            <div id="garden-tab" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-2">
+                        <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                            <div class="flex items-center justify-between mb-6">
+                                <h2 class="text-xl font-bold text-gray-800">План участка</h2>
+                                <button id="addPlantBtn" class="bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors">
+                                    + Добавить растение
+                                </button>
+                            </div>
+                            
+                            <div class="garden-grid mb-6" id="gardenGrid">
+                                <!-- Garden cells will be generated by JavaScript -->
+                            </div>
+                            
+                            <div class="flex items-center space-x-4 text-sm text-gray-600">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-4 h-4 bg-green-500 rounded"></div>
+                                    <span>Посажено</span>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-4 h-4 bg-gray-200 rounded border"></div>
+                                    <span>Свободно</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-4">Мои растения</h3>
+                            <div id="plantList" class="space-y-4">
+                                <!-- Plants will be loaded here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calendar Tab -->
+            <div id="calendar-tab" class="tab-content hidden">
+                <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-xl font-bold text-gray-800">Календарь ухода</h2>
+                        <div class="flex items-center space-x-4">
+                            <select id="monthSelect" class="border border-gray-300 rounded-lg px-3 py-2">
+                                <option value="0">Январь</option>
+                                <option value="1">Февраль</option>
+                                <option value="2">Март</option>
+                                <option value="3">Апрель</option>
+                                <option value="4" selected>Май</option>
+                                <option value="5">Июнь</option>
+                                <option value="6">Июль</option>
+                                <option value="7">Август</option>
+                                <option value="8">Сентябрь</option>
+                                <option value="9">Октябрь</option>
+                                <option value="10">Ноябрь</option>
+                                <option value="11">Декабрь</option>
+                            </select>
+                            <button id="addTaskBtn" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors">
+                                + Задача
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div id="calendarGrid" class="grid grid-cols-7 gap-2">
+                        <!-- Calendar will be generated -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Diagnosis Tab -->
+            <div id="diagnosis-tab" class="tab-content hidden">
+                <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold text-gray-800 mb-6">Диагностика проблем</h2>
+                    
+                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center">
+                        <div class="mb-4">
+                            <span class="text-6xl">📷</span>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Загрузите фото растения</h3>
+                        <p class="text-gray-500 mb-6">AI поможет определить болезнь или вредителей</p>
+                        <input type="file" id="diagnosisPhoto" accept="image/*" class="hidden">
+                        <button onclick="document.getElementById('diagnosisPhoto').click()" class="bg-green-500 text-white px-6 py-3 rounded-lg hover:bg-green-600 transition-colors">
+                            Выбрать фото
+                        </button>
+                    </div>
+                    
+                    <div id="diagnosisResult" class="mt-8 hidden">
+                        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                            <h4 class="font-semibold text-yellow-800 mb-2">Результаты анализа:</h4>
+                            <p class="text-yellow-700">Обнаружены признаки фитофтороза на листьях томата</p>
+                            <div class="mt-4">
+                                <h5 class="font-medium text-yellow-800 mb-2">Рекомендации:</h5>
+                                <ul class="text-sm text-yellow-700 space-y-1">
+                                    <li>• Удалите пораженные листья</li>
+                                    <li>• Обработайте растение фунгицидом</li>
+                                    <li>• Избегайте полива на листья</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Finance Tab -->
+            <div id="finance-tab" class="tab-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                        <h2 class="text-xl font-bold text-gray-800 mb-6">Затраты и доходы</h2>
+                        
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-center p-4 bg-red-50 rounded-lg">
+                                <div>
+                                    <p class="font-medium text-gray-700">Семена и саженцы</p>
+                                    <p class="text-sm text-gray-500">2024 сезон</p>
+                                </div>
+                                <span class="text-xl font-bold text-red-600">-₽1,250</span>
+                            </div>
+                            
+                            <div class="flex justify-between items-center p-4 bg-red-50 rounded-lg">
+                                <div>
+                                    <p class="font-medium text-gray-700">Удобрения</p>
+                                    <p class="text-sm text-gray-500">2024 сезон</p>
+                                </div>
+                                <span class="text-xl font-bold text-red-600">-₽890</span>
+                            </div>
+                            
+                            <div class="flex justify-between items-center p-4 bg-green-50 rounded-lg">
+                                <div>
+                                    <p class="font-medium text-gray-700">Собрано урожая</p>
+                                    <p class="text-sm text-gray-500">Эквивалент магазину</p>
+                                </div>
+                                <span class="text-xl font-bold text-green-600">+₽4,480</span>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6 p-4 bg-gray-100 rounded-lg">
+                            <div class="flex justify-between items-center">
+                                <span class="font-semibold text-gray-700">Итог сезона:</span>
+                                <span class="text-2xl font-bold text-green-600">+₽2,340</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                        <h2 class="text-xl font-bold text-gray-800 mb-6">Анализ эффективности</h2>
+                        
+                        <div class="space-y-6">
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-gray-700">Томаты</span>
+                                    <span class="text-green-600 font-semibold">+₽980</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-3">
+                                    <div class="bg-green-500 h-3 rounded-full" style="width: 85%"></div>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-gray-700">Огурцы</span>
+                                    <span class="text-green-600 font-semibold">+₽720</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-3">
+                                    <div class="bg-green-500 h-3 rounded-full" style="width: 70%"></div>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-gray-700">Зелень</span>
+                                    <span class="text-green-600 font-semibold">+₹640</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-3">
+                                    <div class="bg-green-500 h-3 rounded-full" style="width: 60%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Encyclopedia Tab -->
+            <div id="encyclopedia-tab" class="tab-content hidden">
+                <div class="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-xl font-bold text-gray-800">Энциклопедия растений</h2>
+                        <input type="text" id="searchPlants" placeholder="Поиск..." class="border border-gray-300 rounded-lg px-4 py-2 w-64">
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="encyclopediaGrid">
+                        <!-- Encyclopedia items will be loaded here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modals -->
+    <!-- Add Plant Modal -->
+    <div id="addPlantModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-md">
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Добавить растение</h3>
+                <form id="addPlantForm">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Название</label>
+                            <input type="text" id="plantName" class="w-full border border-gray-300 rounded-lg px-3 py-2" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Тип</label>
+                            <select id="plantType" class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                                <option value="vegetable">Овощ</option>
+                                <option value="fruit">Фрукт</option>
+                                <option value="berry">Ягода</option>
+                                <option value="herb">Зелень</option>
+                                <option value="flower">Цветы</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Дата посадки</label>
+                            <input type="date" id="plantDate" class="w-full border border-gray-300 rounded-lg px-3 py-2" required>
+                        </div>
+                    </div>
+                    <div class="flex space-x-3 mt-6">
+                        <button type="button" id="cancelAddPlant" class="flex-1 bg-gray-200 text-gray-800 py-2 rounded-lg hover:bg-gray-300 transition-colors">
+                            Отмена
+                        </button>
+                        <button type="submit" class="flex-1 bg-green-500 text-white py-2 rounded-lg hover:bg-green-600 transition-colors">
+                            Добавить
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Weather Modal -->
+    <div id="weatherModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 hidden">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-md">
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Прогноз погоды</h3>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
+                        <div>
+                            <p class="font-semibold">Сегодня</p>
+                            <p class="text-sm text-gray-600">Облачно</p>
+                        </div>
+                        <span class="text-2xl">18°C</span>
+                    </div>
+                    <div class="flex items-center justify-between p-4 bg-yellow-50 rounded-lg">
+                        <div>
+                            <p class="font-semibold">Завтра</p>
+                            <p class="text-sm text-gray-600">Заморозки!</p>
+                        </div>
+                        <span class="text-2xl">-3°C</span>
+                    </div>
+                </div>
+                <button id="closeWeatherModal" class="w-full mt-6 bg-gray-200 text-gray-800 py-2 rounded-lg hover:bg-gray-300 transition-colors">
+                    Закрыть
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('data:text/javascript,' + encodeURIComponent(`
+                const CACHE_NAME = 'dachnik-pro-v1';
+                const urlsToCache = [
+                    '/',
+                    '/index.html'
+                ];
+
+                self.addEventListener('install', event => {
+                    event.waitUntil(
+                        caches.open(CACHE_NAME)
+                            .then(cache => cache.addAll(urlsToCache))
+                    );
+                });
+
+                self.addEventListener('fetch', event => {
+                    event.respondWith(
+                        caches.match(event.request)
+                            .then(response => response || fetch(event.request))
+                    );
+                });
+            `)).then(() => {
+                console.log('Service Worker зарегистрирован');
+            });
+        }
+
+        // PWA Install Prompt
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('installBtn').classList.remove('hidden');
+        });
+
+        document.getElementById('installBtn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    document.getElementById('installBtn').classList.add('hidden');
+                }
+                deferredPrompt = null;
+            }
+        });
+
+        // Offline detection
+        window.addEventListener('online', () => {
+            document.getElementById('offlineIndicator').style.display = 'none';
+        });
+
+        window.addEventListener('offline', () => {
+            document.getElementById('offlineIndicator').style.display = 'block';
+        });
+    </script>
+
+    <!-- Main JavaScript -->
+    <script>
+        // Data Storage
+        class GardenStorage {
+            constructor() {
+                this.storageKey = 'dachnik_pro_data';
+                this.data = this.loadData();
+            }
+
+            loadData() {
+                const stored = localStorage.getItem(this.storageKey);
+                return stored ? JSON.parse(stored) : {
+                    plants: [
+                        { id: 1, name: 'Томаты', type: 'vegetable', date: '2024-03-15', position: { x: 2, y: 3 } },
+                        { id: 2, name: 'Огурцы', type: 'vegetable', date: '2024-03-20', position: { x: 5, y: 2 } },
+                        { id: 3, name: 'Клубника', type: 'berry', date: '2024-04-01', position: { x: 8, y: 5 } }
+                    ],
+                    tasks: [
+                        { id: 1, title: 'Подкормка томатов', date: new Date().toISOString().split('T')[0], completed: false },
+                        { id: 2, title: 'Полив огурцов', date: new Date().toISOString().split('T')[0], completed: false }
+                    ],
+                    expenses: [],
+                    harvests: []
+                };
+            }
+
+            saveData() {
+                localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+            }
+
+            addPlant(plant) {
+                plant.id = Date.now();
+                this.data.plants.push(plant);
+                this.saveData();
+                return plant;
+            }
+
+            addTask(task) {
+                task.id = Date.now();
+                task.completed = false;
+                this.data.tasks.push(task);
+                this.saveData();
+                return task;
+            }
+        }
+
+        const storage = new GardenStorage();
+
+        // UI Controller
+        class UIController {
+            constructor() {
+                this.currentTab = 'garden';
+                this.init();
+            }
+
+            init() {
+                this.initTabs();
+                this.initModals();
+                this.initGardenGrid();
+                this.initPlantList();
+                this.initEncyclopedia();
+                this.updateStats();
+                this.showWeatherAlert();
+                this.initCalendar();
+            }
+
+            initTabs() {
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const tab = e.target.dataset.tab;
+                        this.switchTab(tab);
+                    });
+                });
+            }
+
+            switchTab(tabName) {
+                // Update tab buttons
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    if (btn.dataset.tab === tabName) {
+                        btn.classList.add('border-green-500', 'text-green-600');
+                        btn.classList.remove('border-transparent', 'text-gray-500');
+                    } else {
+                        btn.classList.remove('border-green-500', 'text-green-600');
+                        btn.classList.add('border-transparent', 'text-gray-500');
+                    }
+                });
+
+                // Update tab content
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.classList.add('hidden');
+                });
+                document.getElementById(`${tabName}-tab`).classList.remove('hidden');
+                
+                this.currentTab = tabName;
+            }
+
+            initModals() {
+                // Add Plant Modal
+                document.getElementById('addPlantBtn').addEventListener('click', () => {
+                    document.getElementById('addPlantModal').classList.remove('hidden');
+                });
+
+                document.getElementById('cancelAddPlant').addEventListener('click', () => {
+                    document.getElementById('addPlantModal').classList.add('hidden');
+                });
+
+                document.getElementById('addPlantForm').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const plant = {
+                        name: document.getElementById('plantName').value,
+                        type: document.getElementById('plantType').value,
+                        date: document.getElementById('plantDate').value,
+                        position: { x: Math.floor(Math.random() * 10), y: Math.floor(Math.random() * 10) }
+                    };
+                    storage.addPlant(plant);
+                    this.initGardenGrid();
+                    this.initPlantList();
+                    this.updateStats();
+                    document.getElementById('addPlantModal').classList.add('hidden');
+                    document.getElementById('addPlantForm').reset();
+                });
+
+                // Weather Modal
+                document.getElementById('weatherBtn').addEventListener('click', () => {
+                    document.getElementById('weatherModal').classList.remove('hidden');
+                });
+
+                document.getElementById('closeWeatherModal').addEventListener('click', () => {
+                    document.getElementById('weatherModal').classList.add('hidden');
+                });
+
+                // Diagnosis Photo Upload
+                document.getElementById('diagnosisPhoto').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        document.getElementById('diagnosisResult').classList.remove('hidden');
+                    }
+                });
+            }
+
+            initGardenGrid() {
+                const grid = document.getElementById('gardenGrid');
+                grid.innerHTML = '';
+                
+                for (let y = 0; y < 10; y++) {
+                    for (let x = 0; x < 10; x++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'garden-cell';
+                        cell.dataset.x = x;
+                        cell.dataset.y = y;
+                        
+                        const plant = storage.data.plants.find(p => p.position.x === x && p.position.y === y);
+                        if (plant) {
+                            cell.classList.add('planted');
+                            cell.title = plant.name;
+                            cell.textContent = this.getPlantEmoji(plant.type);
+                        }
+                        
+                        cell.addEventListener('click', () => {
+                            if (!plant) {
+                                document.getElementById('addPlantModal').classList.remove('hidden');
+                            }
+                        });
+                        
+                        grid.appendChild(cell);
+                    }
+                }
+            }
+
+            initPlantList() {
+                const list = document.getElementById('plantList');
+                list.innerHTML = '';
+                
+                storage.data.plants.forEach(plant => {
+                    const item = document.createElement('div');
+                    item.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+                    item.innerHTML = `
+                        <div class="flex items-center space-x-3">
+                            <span class="text-2xl">${this.getPlantEmoji(plant.type)}</span>
+                            <div>
+                                <p class="font-medium text-gray-800">${plant.name}</p>
+                                <p class="text-sm text-gray-500">Посажено: ${new Date(plant.date).toLocaleDateString()}</p>
+                            </div>
+                        </div>
+                        <span class="text-sm text-green-600 font-medium">Активно</span>
+                    `;
+                    list.appendChild(item);
+                });
+            }
+
+            initCalendar() {
+                const grid = document.getElementById('calendarGrid');
+                const today = new Date();
+                const currentMonth = today.getMonth();
+                const currentYear = today.getFullYear();
+                
+                // Generate calendar for current month
+                const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+                const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+                
+                // Clear grid
+                grid.innerHTML = '';
+                
+                // Add day headers
+                const dayHeaders = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+                dayHeaders.forEach(day => {
+                    const header = document.createElement('div');
+                    header.className = 'text-center font-semibold text-gray-600 p-2';
+                    header.textContent = day;
+                    grid.appendChild(header);
+                });
+                
+                // Add empty cells for first week
+                for (let i = 0; i < firstDay; i++) {
+                    const empty = document.createElement('div');
+                    grid.appendChild(empty);
+                }
+                
+                // Add days
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dayCell = document.createElement('div');
+                    dayCell.className = 'p-2 text-center border border-gray-200 rounded cursor-pointer hover:bg-green-50';
+                    dayCell.textContent = day;
+                    
+                    // Add tasks for this day
+                    const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    const tasks = storage.data.tasks.filter(task => task.date === dateStr);
+                    
+                    if (tasks.length > 0) {
+                        const taskIndicator = document.createElement('div');
+                        taskIndicator.className = 'w-2 h-2 bg-blue-500 rounded-full mx-auto mt-1';
+                        dayCell.appendChild(taskIndicator);
+                    }
+                    
+                    grid.appendChild(dayCell);
+                }
+            }
+
+            initEncyclopedia() {
+                const plants = [
+                    { name: 'Томаты', type: 'vegetable', description: 'Теплолюбивое растение, требует регулярного полива и подкормки', emoji: '🍅' },
+                    { name: 'Огурцы', type: 'vegetable', description: 'Влаголюбивое растение, нуждается в опоре и частом поливе', emoji: '🥒' },
+                    { name: 'Клубника', type: 'berry', description: 'Ягодное растение, предпочитает солнечные места и рыхлую почву', emoji: '🍓' },
+                    { name: 'Петрушка', type: 'herb', description: 'Зелень, растет на солнце и в полутени, требует регулярного полива', emoji: '🌿' },
+                    { name: 'Малина', type: 'berry', description: 'Ягодный куст, нуждается в подвязке и обрезке', emoji: '🔴' },
+                    { name: 'Перец', type: 'vegetable', description: 'Теплолюбивое растение, требует длительного светового дня', emoji: '🌶️' }
+                ];
+
+                const grid = document.getElementById('encyclopediaGrid');
+                grid.innerHTML = '';
+                
+                plants.forEach(plant => {
+                    const card = document.createElement('div');
+                    card.className = 'plant-card bg-white rounded-xl p-4 shadow-md cursor-pointer';
+                    card.innerHTML = `
+                        <div class="text-center mb-3">
+                            <span class="text-4xl">${plant.emoji}</span>
+                        </div>
+                        <h3 class="font-semibold text-gray-800 mb-2">${plant.name}</h3>
+                        <p class="text-sm text-gray-600">${plant.description}</p>
+                        <div class="mt-3 text-xs text-green-600 font-medium">
+                            ${this.getTypeLabel(plant.type)}
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            }
+
+            updateStats() {
+                document.getElementById('totalPlants').textContent = storage.data.plants.length;
+                document.getElementById('readyToHarvest').textContent = Math.floor(storage.data.plants.length * 0.25);
+                document.getElementById('todayTasks').textContent = storage.data.tasks.filter(task => 
+                    task.date === new Date().toISOString().split('T')[0] && !task.completed
+                ).length;
+            }
+
+            showWeatherAlert() {
+                // Show weather alert with 30% probability
+                if (Math.random() > 0.7) {
+                    document.getElementById('weatherAlert').classList.remove('hidden');
+                }
+            }
+
+            getPlantEmoji(type) {
+                const emojis = {
+                    vegetable: '🥬',
+                    fruit: '🍎',
+                    berry: '🫐',
+                    herb: '🌿',
+                    flower: '🌸'
+                };
+                return emojis[type] || '🌱';
+            }
+
+            getTypeLabel(type) {
+                const labels = {
+                    vegetable: 'Овощ',
+                    fruit: 'Фрукт',
+                    berry: 'Ягода',
+                    herb: 'Зелень',
+                    flower: 'Цветы'
+                };
+                return labels[type] || 'Растение';
+            }
+        }
+
+        // Initialize app
+        const ui = new UIController();
+
+        // Add some demo tasks
+        const today = new Date().toISOString().split('T')[0];
+        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+        
+        if (storage.data.tasks.length < 2) {
+            storage.addTask({ title: 'Полить огурцы', date: today });
+            storage.addTask({ title: 'Подкормка клубники', date: tomorrow });
+            storage.addTask({ title: 'Прополка грядок', date: today });
+        }
+    </script>
+</body>
+</html>
